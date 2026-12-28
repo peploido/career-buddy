@@ -100,3 +100,30 @@ meter::-webkit-meter-optimum-value{background:var(--accent)}
 .column:nth-child(1){--f:#4f7cf0;--c:#edf2ff}.column:nth-child(2){--f:#eea31b;--c:#fff6e2}.column:nth-child(3){--f:#8b7cf0;--c:#f2efff}.column:nth-child(4){--f:#1fa971;--c:#e6f7ee}.column:nth-child(5){--f:#e0718a;--c:#fdeef1}
 .login h1{display:flex;align-items:center;gap:10px}
 @media(max-width:820px){nav a::before{display:none}nav p a{display:inline;margin-left:6px}}
+.bar{display:block;width:120px;height:8px;margin-top:6px;border-radius:8px;background:#dbe0ee;overflow:hidden}
+.bar span{display:block;height:100%;background:linear-gradient(90deg,#14b8a6,#4f7cf0)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips li{font-size:13px;padding:3px 9px;border-radius:7px;background:#fdeee9;color:#8c3219}
+.chips li.has{background:#dcf5ec;color:#0a5c47}
+main[data-on=jobs] header{--band:#dcf5f0}main[data-on=cv] header{--band:#ffe7df}main[data-on=pipeline] header{--band:#fff0cc}main[data-on=buddy] header{--band:#eae8ff}main[data-on=learn] header{--band:#def0ff}
+.buddy,.learn{max-width:820px}
+.stage{--level:0;background:#172038;color:#fff;border-radius:20px;padding:28px 20px;display:grid;justify-items:center;gap:14px}
+.stage p{color:#d5dbf0}
+.orb{width:88px;height:88px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ff0e0,#14b8a6 45%,#5b54d6);transform:scale(calc(1 + var(--level)*.45));box-shadow:0 0 0 calc(var(--level)*22px) rgba(20,184,166,.22);transition:transform .08s,box-shadow .08s}
+.stage[data-status=speaking] .orb{background:radial-gradient(circle at 35% 30%,#ffd2c4,#ff7a59 45%,#8b5cf6);animation:breathe .9s ease-in-out infinite alternate}
+.stage[data-status=thinking] .orb{animation:breathe .5s ease-in-out infinite alternate;opacity:.7}
+@keyframes breathe{to{transform:scale(1.14)}}
+.wave{display:flex;align-items:center;justify-content:center;gap:3px;height:64px;width:100%}
+.wave span{width:5px;height:6%;border-radius:4px;background:#2dd4bf}
+.stage .actions{justify-content:center;margin:0}
+.stage .btn.primary{background:#ff7a59;border-color:#ff7a59;color:#2b0d04;font-weight:600}
+.buddy form{margin-top:14px;display:grid;gap:8px;justify-items:start}
+.chat{list-style:none;padding:0;display:grid;gap:10px}
+.chat li{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px;max-width:88%}
+.chat li.user{justify-self:end;background:#e3f6f3}
+.chat strong{display:block;font-size:13px;color:var(--soft)}
+.chat button{display:block;border:0;background:none;padding:6px 0 0;color:var(--accent);cursor:pointer;font-size:13px}
+.gaps{list-style:none;padding:0;display:grid;gap:12px}
+.gaps li{background:#fff;border:1px solid var(--line);border-left:5px solid #6cc4ff;border-radius:12px;padding:18px}
+.gaps .btn{margin:8px 8px 0 0}
+@media(prefers-reduced-motion:reduce){.orb{animation:none!important;transition:none}}

@@ -1,65 +1,51 @@
 import { unstable_cache } from "next/cache";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { COOKIE, sessionToken } from "@/lib/auth";
-import { Company, EMEA, Job, WARSAW, fit, isSeniorProduct, plain, salaryFrom, workType } from "@/lib/jobs";
+import { isOwner } from "@/lib/auth";
+import { LISTED, OTHERS } from "@/lib/companies";
+import { AGGREGATORS, loadAggregator, loadBoard } from "@/lib/feeds";
+import { Job, forOwner } from "@/lib/jobs";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-type Raw = { id: string; title: string; location: string; hint?: string; url: string; published: string; salary?: string; html?: string };
-/* eslint-disable @typescript-eslint/no-explicit-any */
-const money = (r?: { min?: number; max?: number; currency?: string }) => (r?.min && r?.max ? `${r.min.toLocaleString("en-US")} - ${r.max.toLocaleString("en-US")} ${r.currency || ""}`.trim() : "");
+const board = unstable_cache(loadBoard, ["board-v2"], { revalidate: 60 * 60 * 24 });
+const aggregator = unstable_cache(loadAggregator, ["aggregator-v2"], { revalidate: 60 * 60 * 12 });
 
-const SOURCES: Record<string, { url: (s: string) => string; read: (d: any, s: string) => Raw[] }> = {
-  Greenhouse: {
-    url: s => `https://boards-api.greenhouse.io/v1/boards/${s}/jobs?content=true`,
-    read: d => (d.jobs || []).map((j: any) => ({ id: String(j.id), title: j.title, location: [j.location?.name, ...(j.offices || []).map((o: any) => o.name)].filter(Boolean).join(", "), url: j.absolute_url, published: j.first_published || j.updated_at, html: j.content })),
-  },
-  Lever: {
-    url: s => `https://api.lever.co/v0/postings/${s}?mode=json`,
-    read: d => (Array.isArray(d) ? d : []).map((j: any) => ({ id: j.id, title: j.text, location: (j.categories?.allLocations || [j.categories?.location]).join(", "), hint: j.workplaceType, url: j.hostedUrl, published: new Date(j.createdAt).toISOString(), salary: money(j.salaryRange), html: j.descriptionPlain })),
-  },
-  Ashby: {
-    url: s => `https://api.ashbyhq.com/posting-api/job-board/${s}?includeCompensation=true`,
-    read: d => (d.jobs || []).map((j: any) => ({ id: j.id, title: j.title, location: [j.location, ...(j.secondaryLocations || []).map((l: any) => l.location)].join(", "), hint: j.workplaceType || (j.isRemote ? "Remote" : ""), url: j.jobUrl, published: j.publishedAt, salary: j.compensation?.compensationTierSummary || "", html: j.descriptionHtml })),
-  },
-  SmartRecruiters: {
-    url: s => `https://api.smartrecruiters.com/v1/companies/${s}/postings?limit=100&q=product`,
-    read: (d, s) => (d.content || []).map((j: any) => ({ id: j.id, title: j.name, location: [j.location?.city, j.location?.country === "pl" ? "Poland" : j.location?.country].join(", "), hint: j.location?.remote ? "Remote" : j.location?.hybrid ? "Hybrid" : "", url: `https://jobs.smartrecruiters.com/${s}/${j.id}`, published: j.releasedDate })),
-  },
-};
-
-async function load(company: Company): Promise<{ source: string; total: number; jobs: Job[] }> {
-  for (const [source, api] of Object.entries(SOURCES)) {
-    const res = await fetch(api.url(company.slug), { cache: "no-store", signal: AbortSignal.timeout(20000) }).catch(() => null);
-    if (!res?.ok) continue;
-    const raw = api.read(await res.json().catch(() => ({})), company.slug);
-    if (!raw.length) continue;
-    const jobs = raw.filter(r => isSeniorProduct(r.title)).flatMap(r => {
-      const text = plain(r.html);
-      const type = workType(company.scope, r.location, text, r.hint);
-      return type ? [{ id: `${company.slug}:${r.id}`, company: company.name, title: r.title, location: r.location, workType: type, url: r.url, published: r.published, salary: r.salary || salaryFrom(text), text: text.slice(0, 6000), ...fit(r.title, text) }] : [];
-    });
-    return { source, total: raw.length, jobs };
-  }
-  throw new Error("No public feed found"); // thrown so that a failure is not cached for a day
+async function pool<T, R>(items: T[], size: number, run: (t: T) => Promise<R>) {
+  const out: R[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: size }, async () => { while (next < items.length) { const i = next++; out[i] = await run(items[i]); } }));
+  return out;
 }
-
-const cached = unstable_cache(load, ["jobs-v1"], { revalidate: 60 * 60 * 24 });
 
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
-  const password = process.env.APP_PASSWORD;
-  const owner = !!password && (await cookies()).get(COOKIE)?.value === (await sessionToken(password));
-  // Visitors get the standard list only; adding companies is for the owner.
-  const extra = ((owner && params.get("add")) || "").split(",").filter(Boolean).slice(0, 15)
-    .map(name => ({ name: name.trim().slice(0, 40), slug: name.toLowerCase().replace(/[^a-z0-9-]/g, ""), scope: "warsaw" as const }))
-    .filter(c => c.slug);
-  const companies: Company[] = [...WARSAW, ...extra, ...EMEA];
-  const results = await Promise.all(companies.map(c => cached(c).then(r => ({ c, ...r })).catch(() => ({ c, source: "", total: 0, jobs: [] as Job[] }))));
+  const mine = params.get("view") === "mine";
+  const owner = await isOwner();
+  if (mine && !owner) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+
+  const extra = ((mine && params.get("add")) || "").split(",").filter(Boolean).slice(0, 15)
+    .map(n => [n.trim().slice(0, 40), n.toLowerCase().replace(/[^a-z0-9-]/g, "")] as [string, string]).filter(c => c[1]);
+  const listed = [...LISTED, ...extra];
+  const boards = [...listed.map(c => ({ name: c[0], slug: c[1], careers: c[2] || "", listed: true })), ...OTHERS.map(c => ({ name: c[0], slug: c[1], careers: "", listed: false }))];
+
+  const none = { source: "", jobs: [] as Job[] };
+  const [companies, boardsElse] = await Promise.all([
+    pool(boards, 12, c => board(c.name, c.slug).catch(() => none).then(r => ({ ...c, ...r }))),
+    Promise.all(Object.keys(AGGREGATORS).map(s => aggregator(s).catch(() => ({ ...none, source: s })))),
+  ]);
+  const keep = (jobs: Job[], isListed: boolean) => (mine ? jobs.filter(j => forOwner(j, isListed)) : jobs);
+  const jobs = [...companies.flatMap(c => keep(c.jobs, c.listed)), ...boardsElse.flatMap(a => keep(a.jobs, false))];
+  const seen = new Set<string>();
+  const unique = jobs.filter(j => { const k = `${j.company}|${j.title}|${j.location}`.toLowerCase(); return !seen.has(k) && !!seen.add(k); })
+    .sort((a, b) => (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0));
+
   return NextResponse.json({
-    jobs: params.has("summary") ? [] : results.flatMap(r => r.jobs),
-    companies: results.map(r => ({ name: r.c.name, scope: r.c.scope, source: r.source, matches: r.jobs.length, careers: r.c.careers || "" })),
+    total: unique.length,
+    companies: [
+      ...companies.filter(c => c.listed || c.source).map(c => ({ name: c.name, source: c.source, matches: keep(c.jobs, c.listed).length, careers: c.careers })),
+      ...boardsElse.map(a => ({ name: a.source, source: a.jobs.length ? "public job board" : "", matches: keep(a.jobs, false).length, careers: "" })),
+    ],
+    jobs: params.has("summary") ? [] : unique.slice(0, 900),
   });
 }

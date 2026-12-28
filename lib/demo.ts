@@ -1,15 +1,42 @@
-import type { Job } from "./jobs";
+// Entirely fictional: invented person, employers, schools and applications.
+export const DEMO_CV = `Alex Nowak (fictional demo candidate)
+Senior Product Manager, Warsaw, Poland
 
-// Entirely fictional: invented person, companies and roles.
-const ago = (hours: number) => new Date(Date.now() - hours * 36e5).toISOString();
-const job = (id: string, company: string, title: string, location: string, workType: Job["workType"], hours: number, fit: number, salary: string, matched: string[]): Job => ({
-  id: `demo:${id}`, company, title, location, workType, url: "", published: ago(hours), salary, fit, matched,
-  text: `${company} is a fictional company used for this demo. This role owns a product area from discovery to launch.`,
-});
-export const demoJobs = (): Job[] => [
-  job("1", "Northwind Labs", "Senior Product Manager, Growth", "Remote, EMEA", "Remote", 4, 85, "€85,000 - €105,000", ["B2B SaaS", "Growth and PLG", "Experimentation and data"]),
-  job("2", "Tidepool", "Staff Product Manager, Platform", "Warsaw, Poland", "Hybrid", 30, 70, "", ["Platform and integrations", "AI"]),
-  job("3", "Lanternworks", "Senior Product Manager, Billing", "Remote, Europe", "Remote", 110, 60, "€80,000 - €95,000", ["Pricing and packaging", "B2B SaaS"]),
-  job("4", "Quillby", "Group Product Manager", "Warsaw, Poland", "Hybrid", 500, 40, "", ["UX and design systems"]),
+Key results
+Raised trial-to-paid conversion from 8% to 11% through onboarding A/B tests.
+Launched a usage-based add-on that reached EUR 1.2M annual recurring revenue.
+Cut integration setup time from 9 days to 2.
+
+Experience
+Senior Product Manager
+Bluefern Software
+Mar 2022 - Present
+Own activation, pricing and packaging for a B2B SaaS scheduling platform.
+Run product-led growth experiments with Amplitude; set the roadmap with cross-functional stakeholders.
+Mentor two product managers.
+
+Product Manager
+Harbourline Pay
+Jun 2019 - Feb 2022
+Built payments and billing APIs used by 300 marketplace sellers.
+Led user research and the go-to-market for the mobile app on iOS and Android.
+
+UX Designer
+Studio Kestrel
+Sep 2017 - May 2019
+Designed web products and ran usability tests.
+
+Education
+MSc Computer Science, Vistula Institute of Technology, 2017
+Postgraduate diploma in Product Design, Northgate School of Design, 2018
+
+Skills
+Product analytics, A/B testing, user research, roadmapping, pricing, APIs`;
+
+const card = (id: string, company: string, title: string, stage: string, note: string, text: string) => ({ id: `demo:${id}`, company, title, url: "", text, note, stage });
+export const demoCards = () => [
+  card("1", "Northwind Labs", "Senior Product Manager, Growth", "Saved", "", "Product-led growth, A/B testing, pricing, product analytics, SQL, stakeholders."),
+  card("2", "Tidepool", "Staff Product Manager, Platform", "Interview", "Recruiter call on Thursday", "Developer platform, APIs, integrations, AI, roadmap, SQL."),
+  card("3", "Lanternworks", "Senior Product Manager, Billing", "Applied", "", "Billing and payments, pricing, B2B SaaS, stakeholders."),
+  card("4", "Quillby", "Group Product Manager", "Saved", "", "Design system, UX, people management, roadmap."),
 ];
-export const demoCards = () => demoJobs().map((j, i) => ({ id: j.id, company: j.company, title: j.title, url: "", text: j.text, note: i === 1 ? "Recruiter call on Thursday" : "", stage: ["Saved", "Interview", "Applied", "Saved"][i] }));

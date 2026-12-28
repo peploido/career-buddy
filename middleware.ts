@@ -11,4 +11,4 @@ export async function middleware(req: NextRequest) {
 }
 
 // The front page is a public demo. Only these need the password.
-export const config = { matcher: ["/me/:path*", "/buddy/:path*", "/api/coach", "/api/read-aloud", "/api/tailor", "/api/job-from-url"] };
+export const config = { matcher: ["/me/:path*", "/api/read-aloud", "/api/tailor"] };

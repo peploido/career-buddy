@@ -1,55 +1,28 @@
-export type Company = { name: string; slug: string; careers?: string; scope: "warsaw" | "emea" };
-export type Job = { id: string; company: string; title: string; location: string; workType: "Remote" | "Hybrid" | "Not stated"; url: string; published: string; salary: string; fit: number; matched: string[]; text: string };
+export type WorkType = "Remote" | "Hybrid" | "On-site" | "Not stated";
+export type Job = { id: string; company: string; title: string; location: string; workType: WorkType; url: string; published: string; salary: string; asks: string[]; source: string; text: string };
 
-const w = (name: string, slug: string, careers: string): Company => ({ name, slug, careers, scope: "warsaw" });
-const e = (name: string, slug: string): Company => ({ name, slug, scope: "emea" });
-export const WARSAW: Company[] = [
-  w("Asana", "asana", "https://asana.com/jobs"), w("Box", "boxinc", "https://careers.box.com"),
-  w("Netflix", "netflix", "https://explore.jobs.netflix.net/careers"), w("HelloFresh", "hellofresh", "https://careers.hellofresh.com"),
-  w("Google", "google", "https://www.google.com/about/careers/applications/jobs/results/?location=Warsaw&q=product%20manager"),
-  w("Microsoft", "microsoft", "https://jobs.careers.microsoft.com"), w("Meta", "meta", "https://www.metacareers.com/jobs"),
-  w("Nvidia", "nvidia", "https://jobs.nvidia.com"), w("Snowflake", "snowflake", "https://careers.snowflake.com"),
-  w("Visa", "visa", "https://corporate.visa.com/en/jobs"), w("Samsung", "samsung", "https://www.samsung.com/pl/aboutsamsung/careers/"),
-  w("Allegro", "allegro", "https://allegro.jobs"), w("Docplanner", "docplanner", "https://www.docplanner.com/career"),
-  w("Booksy", "booksy", "https://booksy.com/career"),
-];
-export const EMEA: Company[] = [
-  e("GitLab", "gitlab"), e("Figma", "figma"), e("Stripe", "stripe"), e("Datadog", "datadog"), e("Amplitude", "amplitude"),
-  e("Airtable", "airtable"), e("Databricks", "databricks"), e("Twilio", "twilio"), e("Elastic", "elastic"), e("Canonical", "canonical"),
-  e("Vercel", "vercel"), e("Linear", "linear"), e("Notion", "notion"), e("Deel", "deel"),
-];
+export const isProduct = (t: string) =>
+  /\bproduct (manager|management|lead|owner|director)\b|\b(head|director|vp) of product\b|\bmanager,? product\b|\bprodukt ?manager/i.test(t) &&
+  !/product (marketing|design|operations|support|analyst|engineer|data)|\b(intern|internship|werkstudent|working student)\b/i.test(t);
+export const isSenior = (t: string) => /\b(senior|sr|staff|principal|lead|group|head|director|vp)\b/i.test(t);
 
-export const isSeniorProduct = (title: string) =>
-  /product (manager|management|lead|owner)|manager,? product\b/i.test(title) &&
-  /\b(senior|sr|staff|principal|lead|group)\b/i.test(title) &&
-  !/product (marketing|design|operations|support|analyst)/i.test(title);
+const EUROPE = /\b(europe|european|emea|eu|uk|united kingdom|england|scotland|london|manchester|ireland|dublin|poland|polska|warsaw|warszawa|krak[oó]w|wroc[lł]aw|gda[nń]sk|germany|deutschland|berlin|munich|münchen|hamburg|cologne|köln|frankfurt|france|paris|spain|madrid|barcelona|portugal|lisbon|porto|netherlands|amsterdam|belgium|brussels|luxembourg|switzerland|zurich|zürich|austria|vienna|italy|milan|rome|sweden|stockholm|norway|oslo|denmark|copenhagen|finland|helsinki|estonia|tallinn|latvia|riga|lithuania|vilnius|czech|czechia|prague|slovakia|bratislava|slovenia|croatia|hungary|budapest|romania|bucharest|bulgaria|sofia|greece|athens|serbia|belgrade|ukraine|cyprus|malta|iceland)\b/i;
+export const inEurope = (s: string) => EUROPE.test(s);
+export const inPoland = (s: string) => /\b(warsaw|warszawa|poland|polska)\b/i.test(s);
 
-/** Returns the work type to show, or null when the role should be hidden. */
-export function workType(scope: Company["scope"], location: string, description: string, hint = ""): Job["workType"] | null {
-  const where = `${location} ${hint}`.toLowerCase();
-  const remote = /remote/.test(where);
-  const inPoland = /warsaw|warszawa|poland|polska/.test(where);
-  const inRegion = inPoland || /emea|europe|\beu\b/.test(where);
-  if (/on-?site/.test(hint.toLowerCase())) return null;
-  if (remote && inRegion) return "Remote";
-  if (scope !== "warsaw" || !inPoland) return null;
-  if (/hybrid/.test(where) || /\bhybrid\b/i.test(description)) return "Hybrid";
-  return "Not stated";
+export function workType(location: string, description: string, hint = ""): WorkType {
+  const where = `${location} ${hint}`;
+  if (/on-?site|in.?office/i.test(hint)) return "On-site";
+  if (/hybrid/i.test(where)) return "Hybrid";
+  if (/remote/i.test(where)) return "Remote";
+  return /\bhybrid\b/i.test(description) ? "Hybrid" : "Not stated";
 }
 
-const FIT: [string, number, RegExp][] = [
-  ["B2B SaaS", 15, /\bb2b\b|\bsaas\b/i],
-  ["Growth and PLG", 15, /product[- ]led|\bplg\b|\bgrowth\b|activation|conversion|onboarding|self[- ]serve/i],
-  ["Pricing and packaging", 15, /pricing|packaging|monetization|monetisation/i],
-  ["Platform and integrations", 15, /platform|integrations?\b|\bapis?\b|marketplace/i],
-  ["AI", 15, /\bai\b|\bllms?\b|machine learning|agentic/i],
-  ["UX and design systems", 10, /design system|user experience|\bux\b/i],
-  ["Experimentation and data", 10, /a\/b test|experiment|analytics|\bmetrics\b/i],
-  ["Mobile", 5, /\bmobile\b|\bios\b|android/i],
-];
-export function fit(title: string, description: string) {
-  const hits = FIT.filter(([, , re]) => re.test(`${title} ${description}`));
-  return { fit: hits.reduce((n, h) => n + h[1], 0), matched: hits.map(h => h[0]) };
+/** The owner's list: listed Warsaw companies show every non-junior PM role in Poland or remote in Europe; others show senior remote roles in Europe. */
+export function forOwner(j: Pick<Job, "title" | "location" | "workType">, listed: boolean) {
+  if (j.workType === "On-site" || /\b(junior|associate)\b/i.test(j.title)) return false;
+  if (listed && inPoland(j.location)) return true;
+  return j.workType === "Remote" && inEurope(j.location) && (listed || isSenior(j.title));
 }
 
 // Same age bands as FreshApply (MIT, github.com/tolaniomitokun/freshapply), without its repost penalty.
@@ -62,12 +35,11 @@ export function freshness(published: string, now = Date.now()) {
 }
 
 export function plain(html = "") {
-  const decoded = html.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/&nbsp;/g, " ").replace(/&mdash;|&ndash;/g, "-").replace(/&amp;/g, "&");
-  return decoded.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const d = html.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;|&rsquo;/g, "'").replace(/&nbsp;/g, " ").replace(/&mdash;|&ndash;/g, "-").replace(/&amp;/g, "&");
+  return d.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 export function salaryFrom(text: string) {
   const amount = String.raw`(?:[$€£]\s?\d[\d,. ]*\d\s?[kK]?|\d{1,3}(?:[ ,.]\d{3})+\s?(?:PLN|EUR|USD|GBP|zł))`;
-  const m = text.match(new RegExp(`${amount}\\s*(?:-|–|—|to)\\s*${amount}(?:\\s?(?:PLN|EUR|USD|GBP))?`));
-  return m ? m[0].trim() : "";
+  return text.match(new RegExp(`${amount}\\s*(?:-|–|—|to)\\s*${amount}(?:\\s?(?:PLN|EUR|USD|GBP))?`))?.[0].trim() || "";
 }

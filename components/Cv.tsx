@@ -1,23 +1,11 @@
 "use client";
 import { useState } from "react";
+import { match, detect } from "@/lib/skills";
 import { useStored } from "./store";
 
 export type Target = { id: string; title: string; company: string; text: string };
 
-const DEMO_CV = `Alex Nowak (fictional)
-Senior Product Manager
-
-Key results
-Raised trial-to-paid conversion from 8% to 11%.
-
-Experience
-Product Manager
-Bluefern Software
-Mar 2022 - Present
-Own onboarding and billing for a B2B SaaS product.`;
-
-export default function Cv({ demo, target }: { demo: boolean; target: Target | null }) {
-  const [cv, setCv] = useStored<string>(demo ? "cb_demo_cv" : "cb_cv", () => (demo ? DEMO_CV : ""));
+export default function Cv({ demo, cv, setCv, target }: { demo: boolean; cv: string; setCv: (v: string) => void; target: Target | null }) {
   const [versions, setVersions] = useStored<Record<string, string>>(demo ? "cb_demo_versions" : "cb_cv_versions", () => ({}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,7 +30,8 @@ export default function Cv({ demo, target }: { demo: boolean; target: Target | n
     const id = target.id;
     setBusy(true); setError("");
     if (demo) {
-      setVersions(v => ({ ...v, [id]: `${DEMO_CV}\n\n(Demo sample. The private app drafts this for ${target.title} at ${target.company}.)` }));
+      const m = match(detect(`${target.title} ${target.text}`), cv);
+      setVersions(v => ({ ...v, [id]: `${cv}\n\n---\nAI rewriting is switched off in the public demo. Compared with ${target.title} at ${target.company}:\nShown in the CV: ${m.matched.join(", ") || "none"}\nNot in the CV: ${m.missing.join(", ") || "none"}` }));
     } else {
       try {
         const res = await fetch("/api/tailor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cv, job: target }) });
