@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { demoCards } from "@/lib/demo";
 import Cv, { Target } from "./Cv";
+import Logo from "./Logo";
 import Jobs from "./Jobs";
 import Pipeline from "./Pipeline";
 import { Card, useStored } from "./store";
@@ -35,11 +36,11 @@ export default function Workspace({ demo = false }: { demo?: boolean }) {
   }
 
   return (
-    <div className="app">
+    <div className="app" data-on={section}>
       <nav aria-label="Sections">
-        <span className="brand">Career Buddy</span>
-        <ul>{SECTIONS.map(([id, label]) => <li key={id}><a href={`#${id}`} aria-current={section === id ? "page" : undefined}>{label}{id === "pipeline" && cards.length > 0 && <span>{cards.length}</span>}</a></li>)}</ul>
-        {demo && <p>Demo with a fictional candidate, companies and jobs.</p>}
+        <span className="brand"><Logo />Career Buddy</span>
+        <ul>{SECTIONS.map(([id, label]) => <li key={id}><a data-section={id} href={`#${id}`} aria-current={section === id ? "page" : undefined}>{label}{id === "pipeline" && cards.length > 0 && <span>{cards.length}</span>}</a></li>)}</ul>
+        {demo ? <p>Live job offers. The CV and pipeline belong to a fictional candidate. <a href="/me">My workspace</a></p> : <p><a href="/">See the public demo</a></p>}
       </nav>
       <main>
         {section === "jobs" && <Jobs demo={demo} cards={cards} setCards={setCards} practise={practise} tailor={tailor} />}

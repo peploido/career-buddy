@@ -197,7 +197,7 @@ export default function Home() {
     <main className="shell">
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mascot">🤓</span><span>career buddy<span className="brand-dot">.</span></span></a>
-        <a className="top-note" href="/">Back to workspace</a>
+        <a className="top-note" href="/me">Back to workspace</a>
       </header>
 
       {step < 5 && <div className="progress"><div className={`progress-fill p${step}`} /></div>}

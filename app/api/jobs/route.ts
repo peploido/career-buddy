@@ -1,5 +1,7 @@
 import { unstable_cache } from "next/cache";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { COOKIE, sessionToken } from "@/lib/auth";
 import { Company, EMEA, Job, WARSAW, fit, isSeniorProduct, plain, salaryFrom, workType } from "@/lib/jobs";
 
 export const runtime = "nodejs";
@@ -47,13 +49,17 @@ async function load(company: Company): Promise<{ source: string; total: number; 
 const cached = unstable_cache(load, ["jobs-v1"], { revalidate: 60 * 60 * 24 });
 
 export async function GET(req: Request) {
-  const extra = (new URL(req.url).searchParams.get("add") || "").split(",").filter(Boolean).slice(0, 15)
+  const params = new URL(req.url).searchParams;
+  const password = process.env.APP_PASSWORD;
+  const owner = !!password && (await cookies()).get(COOKIE)?.value === (await sessionToken(password));
+  // Visitors get the standard list only; adding companies is for the owner.
+  const extra = ((owner && params.get("add")) || "").split(",").filter(Boolean).slice(0, 15)
     .map(name => ({ name: name.trim().slice(0, 40), slug: name.toLowerCase().replace(/[^a-z0-9-]/g, ""), scope: "warsaw" as const }))
     .filter(c => c.slug);
   const companies: Company[] = [...WARSAW, ...extra, ...EMEA];
   const results = await Promise.all(companies.map(c => cached(c).then(r => ({ c, ...r })).catch(() => ({ c, source: "", total: 0, jobs: [] as Job[] }))));
   return NextResponse.json({
-    jobs: results.flatMap(r => r.jobs),
+    jobs: params.has("summary") ? [] : results.flatMap(r => r.jobs),
     companies: results.map(r => ({ name: r.c.name, scope: r.c.scope, source: r.source, matches: r.jobs.length, careers: r.c.careers || "" })),
   });
 }

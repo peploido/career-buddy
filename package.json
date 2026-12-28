@@ -8,14 +8,14 @@
     "start": "next start"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5",
+    "@google/genai": "^2.29.0",
     "cheerio": "^1.0.0",
     "mammoth": "^1.9.0",
     "next": "^15.2.0",
-    "pdf-parse": "^1.1.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@google/genai": "^2.29.0",
-    "@fontsource-variable/instrument-sans": "^5"
+    "unpdf": "^1.9.1"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",

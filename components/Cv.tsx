@@ -21,10 +21,11 @@ export default function Cv({ demo, target }: { demo: boolean; target: Target | n
   const [versions, setVersions] = useStored<Record<string, string>>(demo ? "cb_demo_versions" : "cb_cv_versions", () => ({}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [file, setFile] = useState("");
 
   async function upload(file?: File) {
     if (!file) return;
-    setError("");
+    setError(""); setFile(`Reading ${file.name}…`);
     const form = new FormData();
     form.append("file", file);
     try {
@@ -32,7 +33,8 @@ export default function Cv({ demo, target }: { demo: boolean; target: Target | n
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setCv(data.text);
-    } catch (e) { setError((e as Error).message || "Could not read this file. Paste the text instead."); }
+      setFile(`${file.name} added. Its text is below.`);
+    } catch (e) { setFile(""); setError((e as Error).message || "Could not read this file. Paste the text instead."); }
   }
 
   async function adjust() {
@@ -58,8 +60,11 @@ export default function Cv({ demo, target }: { demo: boolean; target: Target | n
     <section className="cv">
       <header>
         <h1>My CV</h1>
-        <p>Saved in this browser. It is sent to Gemini only when you adjust it to an offer.</p>
-        {!demo && <div className="tools"><label className="btn">Upload PDF, DOCX or TXT<input type="file" accept=".pdf,.docx,.txt" onChange={e => upload(e.target.files?.[0])} /></label></div>}
+        <p>{demo ? "Try it with any CV. The file is read on the server and the text stays in your browser." : "Saved in this browser. It is sent to Gemini only when you adjust it to an offer."}</p>
+        <div className="tools">
+          <label className="btn primary">Upload CV (PDF, DOCX or TXT)<input type="file" accept=".pdf,.docx,.txt" onChange={e => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        </div>
+        {file && <p role="status">{file}</p>}
       </header>
       {error && <p role="alert">{error}</p>}
       {target && <div className="target">

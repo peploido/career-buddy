@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import pdf from "pdf-parse";
+import { extractText } from "unpdf";
 import mammoth from "mammoth";
 
 export const runtime = "nodejs";
@@ -14,8 +14,7 @@ export async function POST(req: Request) {
     const name = file.name.toLowerCase();
     let text = "";
     if (name.endsWith(".pdf")) {
-      const parsed = await pdf(buffer);
-      text = parsed.text;
+      text = (await extractText(new Uint8Array(buffer), { mergePages: false })).text.join("\n");
     } else if (name.endsWith(".docx")) {
       const parsed = await mammoth.extractRawText({ buffer });
       text = parsed.value;
@@ -26,7 +25,8 @@ export async function POST(req: Request) {
     }
     if (!text.trim()) return NextResponse.json({ error: "I couldn't extract text. If this is a scanned PDF, please paste the CV text instead." }, { status: 422 });
     return NextResponse.json({ text: text.slice(0, 18000) });
-  } catch {
+  } catch (error) {
+    console.error("CV parsing failed:", error);
     return NextResponse.json({ error: "CV parsing failed. Try a DOCX or text-based PDF." }, { status: 500 });
   }
 }

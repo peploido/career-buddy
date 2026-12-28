@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState } from "react";
-import { demoJobs } from "@/lib/demo";
 import { Job, freshness } from "@/lib/jobs";
 import { Card, useStored } from "./store";
 
@@ -25,11 +24,10 @@ export default function Jobs({ demo, cards, setCards, practise, tailor }: Props)
   const [notes, setNotes] = useStored<Record<string, string>>(demo ? "cb_demo_notes" : "cb_notes", () => ({}));
 
   useEffect(() => {
-    if (demo) { setData({ jobs: demoJobs(), companies: [] }); return; }
     if (!ready) return;
     let live = true;
     setData(null); setError("");
-    fetch(`/api/jobs?add=${encodeURIComponent(extra.join(","))}`)
+    fetch(demo ? "/api/jobs" : `/api/jobs?add=${encodeURIComponent(extra.join(","))}`)
       .then(r => (r.ok ? r.json() : Promise.reject()))
       .then(d => live && setData(d))
       .catch(() => live && setError("The job boards did not load. Reload the page to try again."));
@@ -61,6 +59,7 @@ export default function Jobs({ demo, cards, setCards, practise, tailor }: Props)
 
       {open && <div className="split">
         <ul className="list">{jobs.map(j => <li key={j.id}><button aria-current={j.id === open.id} onClick={() => setSelected(j.id)}>
+          <i aria-hidden="true" data-tone={j.company.charCodeAt(0) % 5}>{j.company[0]}</i>
           <strong>{j.title}</strong><span>{j.company}, {j.workType === "Not stated" ? "work type not stated" : j.workType.toLowerCase()}</span><span>{age(j.published)}{j.salary && `, ${j.salary}`}{saved(j.id) && ", saved"}</span>
         </button></li>)}</ul>
         <article key={open.id}>
@@ -83,12 +82,12 @@ export default function Jobs({ demo, cards, setCards, practise, tailor }: Props)
         </article>
       </div>}
 
-      {!demo && data && <details>
+      {data && <details>
         <summary>Companies ({data.companies.filter(c => c.source).length} of {data.companies.length} with a readable job feed)</summary>
-        <ul>{data.companies.map(c => <li key={c.name}><span>{c.name}</span><span>{c.source ? `${c.matches} matching, via ${c.source}` : c.careers ? <a href={c.careers} target="_blank" rel="noreferrer">Check their careers page</a> : "No public feed found"}</span>{extra.includes(c.name) && <button className="btn" onClick={() => setExtra(x => x.filter(n => n !== c.name))}>Remove</button>}</li>)}</ul>
-        <form onSubmit={e => { e.preventDefault(); const n = name.replace(/,/g, "").trim(); if (n && !extra.includes(n)) setExtra(x => [...x, n]); setName(""); }}>
+        <ul>{data.companies.map(c => <li key={c.name}><span>{c.name}</span><span>{c.source ? `${c.matches} matching, via ${c.source}` : c.careers ? <a href={c.careers} target="_blank" rel="noreferrer">Check their careers page</a> : "No public feed found"}</span>{!demo && extra.includes(c.name) && <button className="btn" onClick={() => setExtra(x => x.filter(n => n !== c.name))}>Remove</button>}</li>)}</ul>
+        {!demo && <form onSubmit={e => { e.preventDefault(); const n = name.replace(/,/g, "").trim(); if (n && !extra.includes(n)) setExtra(x => [...x, n]); setName(""); }}>
           <input aria-label="Company to add" placeholder="Add a company with a Warsaw office" value={name} onChange={e => setName(e.target.value)} /><button className="btn">Add company</button>
-        </form>
+        </form>}
       </details>}
     </section>
   );
