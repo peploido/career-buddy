@@ -17,43 +17,46 @@ export default function Buddy({ demo, cv, cards, initial }: { demo: boolean; cv:
   const [error, setError] = useState("");
   const bars = useRef<HTMLDivElement>(null);
   const mic = useRef<{ stop: () => void } | null>(null);
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const audio = useRef<AudioBufferSourceNode | null>(null);
+  const output = useRef<AudioContext | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const alive = useRef(true);
   const turn = useRef(0);
 
   function quiet() {
     turn.current++;
-    audio.current?.pause();
+    try { audio.current?.stop(); } catch {}
     audio.current = null;
-    window.speechSynthesis?.cancel();
   }
   useEffect(() => { alive.current = true; return () => { alive.current = false; mic.current?.stop(); quiet(); }; }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, status]);
 
+  // Browsers only allow sound that was switched on by a click, so every button that leads to speech calls this.
+  function unlock() {
+    output.current ||= new AudioContext();
+    output.current.resume();
+  }
+
   async function speak(text: string) {
     const id = ++turn.current;
-    const done = () => { if (turn.current === id && alive.current) setStatus("idle"); };
     setStatus("speaking");
-    if (!demo) {
-      // ElevenLabs for the owner; the browser voice if it is unavailable.
-      try {
-        const res = await fetch("/api/read-aloud", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-        if (!res.ok) throw new Error();
-        const url = URL.createObjectURL(await res.blob());
-        if (turn.current !== id || !alive.current) return URL.revokeObjectURL(url);
-        const player = new Audio(url);
-        audio.current = player;
-        player.onended = () => { URL.revokeObjectURL(url); done(); };
-        await player.play();
-        return;
-      } catch { if (turn.current === id) setError("ElevenLabs was not available, so this is your browser's voice."); }
+    try {
+      const res = await fetch("/api/read-aloud", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+      const ctx = output.current!;
+      const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+      if (turn.current !== id || !alive.current) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.onended = () => { if (turn.current === id && alive.current) setStatus("idle"); };
+      audio.current = source;
+      source.start();
+    } catch (e) {
+      if (turn.current !== id || !alive.current) return;
+      setError((e as Error).message || "The voice did not play. Read Buddy's answer below.");
+      setStatus("idle");
     }
-    if (!window.speechSynthesis) return done();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    u.onend = done; u.onerror = done;
-    window.speechSynthesis.speak(u);
   }
 
   async function ask(history: Message[]) {
@@ -135,7 +138,7 @@ export default function Buddy({ demo, cv, cards, initial }: { demo: boolean; cv:
     const text = draft.trim();
     mic.current?.stop();
     if (!text) return setStatus("idle");
-    quiet();
+    quiet(); unlock();
     const next: Message[] = [...messages, { role: "user", content: text }];
     setMessages(next); setDraft("");
     ask(next);
@@ -147,7 +150,7 @@ export default function Buddy({ demo, cv, cards, initial }: { demo: boolean; cv:
     <section className="buddy">
       <header>
         <h1>Interview Buddy</h1>
-        <p>{demo ? "Talk to the coach. The demo uses your browser's voice." : "Talk to your coach."}</p>
+        <p>{demo ? "Talk to the coach." : "Talk to your coach."}</p>
         <div className="tools">
           <select aria-label="Job to practise for" value={jobId} onChange={e => setJobId(e.target.value)}><option value="">Any senior product role</option>{cards.map(c => <option key={c.id} value={c.id}>{c.company}: {c.title}</option>)}</select>
           <select aria-label="Mode" value={mode} onChange={e => setMode(e.target.value)}>{MODES.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
@@ -160,7 +163,7 @@ export default function Buddy({ demo, cv, cards, initial }: { demo: boolean; cv:
         <div className="wave" ref={bars} aria-hidden="true">{Array.from({ length: BARS }, (_, i) => <span key={i} />)}</div>
         <p role="status">{label}</p>
         <div className="actions">
-          {!messages.length && <button className="btn primary" disabled={status !== "idle"} onClick={() => ask([])}>Start session</button>}
+          {!messages.length && <button className="btn primary" disabled={status !== "idle"} onClick={() => { unlock(); ask([]); }}>Start session</button>}
           {messages.length > 0 && status !== "listening" && <button className="btn primary" disabled={status === "thinking"} onClick={listen}>Answer with your voice</button>}
           {status === "listening" && <button className="btn primary" onClick={send}>Stop and send</button>}
           {status === "speaking" && <button className="btn" onClick={() => { quiet(); setStatus("idle"); }}>Stop the voice</button>}
@@ -174,7 +177,7 @@ export default function Buddy({ demo, cv, cards, initial }: { demo: boolean; cv:
         <textarea aria-label="Your answer" placeholder="Your words appear here. You can also type." value={draft} onChange={e => setDraft(e.target.value)} />
         <button className="btn" disabled={!draft.trim() || status === "thinking"}>Send</button>
       </form>}
-      <ol className="chat">{messages.map((m, i) => <li key={i} className={m.role}><strong>{m.role === "user" ? "You" : "Buddy"}</strong>{m.content}{m.role === "assistant" && <button onClick={() => { mic.current?.stop(); quiet(); speak(m.content); }}>Play again</button>}</li>)}</ol>
+      <ol className="chat">{messages.map((m, i) => <li key={i} className={m.role}><strong>{m.role === "user" ? "You" : "Buddy"}</strong>{m.content}{m.role === "assistant" && <button onClick={() => { mic.current?.stop(); quiet(); unlock(); speak(m.content); }}>Play again</button>}</li>)}</ol>
       <div ref={end} />
     </section>
   );

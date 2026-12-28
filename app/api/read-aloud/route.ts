@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { isOwner } from "@/lib/auth";
+import { limited } from "@/lib/limit";
 
 export const runtime = "nodejs";
 
@@ -12,6 +14,11 @@ export async function POST(req: Request) {
         { error: "ElevenLabs is not configured yet. Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID in Vercel Environment Variables, then redeploy." },
         { status: 501 }
       );
+    }
+
+    const owner = await isOwner();
+    if (!owner && limited("voice", req, 20, 100)) {
+      return NextResponse.json({ error: "The demo's voice limit is used up for this hour." }, { status: 429 });
     }
 
     const body = await req.json();
@@ -28,7 +35,7 @@ export async function POST(req: Request) {
         "Accept": "audio/mpeg"
       },
       body: JSON.stringify({
-        text: text.slice(0, 4500),
+        text: text.slice(0, owner ? 4500 : 700),
         model_id: process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2",
         voice_settings: {
           stability: 0.42,
@@ -48,7 +55,8 @@ export async function POST(req: Request) {
       } catch {
         if (details) message = details.slice(0, 500);
       }
-      return NextResponse.json({ error: `ElevenLabs error (${response.status}): ${message}` }, { status: 502 });
+      console.error("read-aloud failed:", response.status, message);
+      return NextResponse.json({ error: owner ? `ElevenLabs error (${response.status}): ${message}` : "The voice is unavailable right now." }, { status: 502 });
     }
 
     return new Response(await response.arrayBuffer(), {
