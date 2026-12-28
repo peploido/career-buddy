@@ -1,6 +1,7 @@
  "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import "../classic.css";
 
 type Mode = "pep" | "hardcore" | "mock" | "calm";
 type Message = { role: "user" | "assistant"; content: string };
@@ -34,6 +35,28 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [jobTitle, setJobTitle] = useState("");
+  const [audioLoadingIndex, setAudioLoadingIndex] = useState<number | null>(null);
+  const [playingIndex, setPlayingIndex] = useState<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    };
+  }, []);
+
+  // A job picked in Pipeline or Job offers arrives here.
+  useEffect(() => {
+    try {
+      const job = JSON.parse(sessionStorage.getItem("cb_job") || "null");
+      if (!job) return;
+      setJobTitle(`${job.title} at ${job.company}`);
+      setJobUrl(job.url || "");
+      setJobText(job.text || "");
+    } catch {}
+  }, []);
 
   const selectedMode = useMemo(() => modes.find(m => m.id === mode)!, [mode]);
 
@@ -115,12 +138,57 @@ export default function Home() {
     setMockFocus(prev => prev.includes(item) ? prev.filter(x => x !== item) : [...prev, item]);
   }
 
-  function speak(text: string) {
-    if (!("speechSynthesis" in window)) { setError("Speech playback is not supported in this browser."); return; }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US"; utterance.rate = 0.96; utterance.pitch = 1.04;
-    window.speechSynthesis.speak(utterance);
+  async function speak(text: string, index: number) {
+    // Clicking the active Listen button stops playback.
+    if (playingIndex === index) {
+      audioRef.current?.pause();
+      audioRef.current = null;
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+      setPlayingIndex(null);
+      return;
+    }
+
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    audioUrlRef.current = null;
+    setPlayingIndex(null);
+    setAudioLoadingIndex(index);
+    setError("");
+
+    try {
+      const response = await fetch("/api/read-aloud", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "ElevenLabs could not generate the voice. Check your API settings.");
+      }
+      const audioBlob = await response.blob();
+      const audioUrl = URL.createObjectURL(audioBlob);
+      audioUrlRef.current = audioUrl;
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+      audio.onended = () => {
+        setPlayingIndex(null);
+        audioRef.current = null;
+        if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = null;
+      };
+      audio.onerror = () => {
+        setPlayingIndex(null);
+        setError("The generated audio could not be played. Please try again.");
+      };
+      await audio.play();
+      setPlayingIndex(index);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not generate voice audio.");
+    } finally {
+      setAudioLoadingIndex(null);
+    }
   }
 
   const focusOptions = ["Product strategy", "AI & Product Management", "Product sense", "Prioritization", "Metrics & analytics", "Stakeholder management", "Leadership", "Behavioral questions", "Case study", "Technical collaboration", "Surprise me"];
@@ -129,7 +197,7 @@ export default function Home() {
     <main className="shell">
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mascot">🤓</span><span>career buddy<span className="brand-dot">.</span></span></a>
-        <span className="top-note">YOUR PERSONAL INTERVIEW SIDEKICK</span>
+        <a className="top-note" href="/">Back to workspace</a>
       </header>
 
       {step < 5 && <div className="progress"><div className={`progress-fill p${step}`} /></div>}
@@ -195,7 +263,7 @@ export default function Home() {
         <div className="chat-main">
           <div className="chat-header"><div><span className="online-dot"/> COACH IS HERE</div><span>🤓</span></div>
           <div className="messages">
-            {messages.map((m, i) => <div key={i} className={`message-row ${m.role}`}><div className="message-avatar">{m.role === "assistant" ? selectedMode.mascot : "🙂"}</div><div className="message-content"><div className="message-bubble">{m.content}</div>{m.role === "assistant" && <button className="listen" onClick={() => speak(m.content)}>🔊 Listen</button>}</div></div>)}
+            {messages.map((m, i) => <div key={i} className={`message-row ${m.role}`}><div className="message-avatar">{m.role === "assistant" ? selectedMode.mascot : "🙂"}</div><div className="message-content"><div className="message-bubble">{m.content}</div>{m.role === "assistant" && <button className="listen" onClick={() => speak(m.content, i)} disabled={audioLoadingIndex !== null}>{audioLoadingIndex === i ? "⏳ Generating voice…" : playingIndex === i ? "⏹ Stop voice" : "🔊 Listen"}</button>}</div></div>)}
             {loading && <div className="typing"><span/> <span/> <span/> <small>Coach is thinking…</small></div>}
           </div>
           <form className="composer" onSubmit={e => { e.preventDefault(); sendMessage(); }}><input value={input} onChange={e => setInput(e.target.value)} placeholder={mode === "mock" ? "Type your answer…" : "Tell your coach what’s on your mind…"}/><button className="send-button" disabled={!input.trim() || loading}>↑</button></form>

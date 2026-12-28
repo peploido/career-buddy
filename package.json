@@ -5,8 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "start": "next start"
   },
   "dependencies": {
     "cheerio": "^1.0.0",
@@ -15,7 +14,8 @@
     "pdf-parse": "^1.1.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@google/genai": "^2.29.0"
+    "@google/genai": "^2.29.0",
+    "@fontsource-variable/instrument-sans": "^5"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
