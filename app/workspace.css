@@ -127,3 +127,9 @@ main[data-on=jobs] header{--band:#dcf5f0}main[data-on=cv] header{--band:#ffe7df}
 .gaps li{background:#fff;border:1px solid var(--line);border-left:5px solid #6cc4ff;border-radius:12px;padding:18px}
 .gaps .btn{margin:8px 8px 0 0}
 @media(prefers-reduced-motion:reduce){.orb{animation:none!important;transition:none}}
+
+.import{margin:0 0 20px}
+.import .tools input{flex:1;min-width:min(240px,100%)}
+.import .manual{display:grid;gap:10px;max-width:560px;margin-top:12px}
+.import .manual label{display:grid;gap:4px}
+.import .manual .btn{justify-self:start}

@@ -2,12 +2,12 @@
 import { useEffect, useState } from "react";
 import { Job, freshness } from "@/lib/jobs";
 import { match } from "@/lib/skills";
+import ImportJob from "./ImportJob";
 import { Card, useStored } from "./store";
 import type { Feed } from "./Workspace";
 
 export type Status = { name: string; source: string; matches: number; careers: string };
-type Pick = Job | Card;
-type Props = { demo: boolean; feed: Feed | null; error: string; cv: string; cards: Card[]; save: (j: Job) => void; practise: (j: Pick) => void; tailor: (j: Pick) => void; extra: string[]; setExtra: (f: (x: string[]) => string[]) => void };
+type Props = { demo: boolean; feed: Feed | null; error: string; cv: string; cards: Card[]; save: (j: Omit<Card, "note" | "stage">) => void; practise: (j: Omit<Card, "note" | "stage">) => void; tailor: (j: Omit<Card, "note" | "stage">) => void; extra: string[]; setExtra: (f: (x: string[]) => string[]) => void };
 
 const age = (iso: string) => {
   const h = (Date.now() - Date.parse(iso)) / 36e5;
@@ -39,13 +39,15 @@ export default function Jobs({ demo, feed, error, cv, cards, save, practise, tai
     <section className="jobs">
       <header>
         <h1>Job offers</h1>
-        <p>{demo ? "Product roles across Europe." : "Product roles at your Warsaw companies, and senior remote roles in Europe."} {feed && `${jobs.length} shown.`}</p>
+        <p>{demo ? "Product roles across Europe." : "Product roles at the companies you follow, and senior remote roles elsewhere in Europe."} {feed && `${jobs.length} shown.`}</p>
         <div className="tools">
           <input aria-label="Search jobs" placeholder="Search title, company or city" value={query} onChange={e => setQuery(e.target.value)} />
           <select aria-label="Work type" value={type} onChange={e => setType(e.target.value)}>{["All", "Remote", "Hybrid", ...(demo ? ["On-site"] : []), "Not stated"].map(t => <option key={t} value={t}>{t === "All" ? "All work types" : t}</option>)}</select>
           <select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value as "fresh" | "fit")}><option value="fresh">Newest first</option><option value="fit">Best fit first</option></select>
         </div>
       </header>
+
+      {!demo && <ImportJob cards={cards} save={save} tailor={tailor} practise={practise} known={[...(feed?.companies.map(c => c.name) || []), ...extra.map(x => x.split(":")[0])]} follow={entry => setExtra(x => [...x, entry])} />}
 
       {error && <p role="alert">{error}</p>}
       {!feed && !error && <p role="status">Reading job boards. The first load of the day can take a minute.</p>}
@@ -82,9 +84,9 @@ export default function Jobs({ demo, feed, error, cv, cards, save, practise, tai
 
       {feed && <details>
         <summary>Sources ({feed.companies.filter(c => c.source).length} of {feed.companies.length} with a readable feed)</summary>
-        <ul>{feed.companies.map(c => <li key={c.name}><span>{c.name}</span><span>{c.source ? `${c.matches} matching, via ${c.source}` : c.careers ? <a href={c.careers} target="_blank" rel="noreferrer">Check their careers page</a> : "No public feed found"}</span>{!demo && extra.includes(c.name) && <button className="btn" onClick={() => setExtra(x => x.filter(n => n !== c.name))}>Remove</button>}</li>)}</ul>
-        {!demo && <form onSubmit={e => { e.preventDefault(); const n = name.replace(/,/g, "").trim(); if (n && !extra.includes(n)) setExtra(x => [...x, n]); setName(""); }}>
-          <input aria-label="Company to add" placeholder="Add a company with a Warsaw office" value={name} onChange={e => setName(e.target.value)} /><button className="btn">Add company</button>
+        <ul>{feed.companies.map(c => <li key={c.name}><span>{c.name}</span><span>{c.source ? `${c.matches} matching, via ${c.source}` : c.careers ? <a href={c.careers} target="_blank" rel="noreferrer">Check their careers page</a> : "No public feed found"}</span>{!demo && extra.some(x => x.split(":")[0] === c.name) && <button className="btn" onClick={() => setExtra(x => x.filter(n => n.split(":")[0] !== c.name))}>Remove</button>}</li>)}</ul>
+        {!demo && <form onSubmit={e => { e.preventDefault(); const n = name.replace(/[,:]/g, "").trim(); if (n && !extra.some(x => x.split(":")[0] === n)) setExtra(x => [...x, n]); setName(""); }}>
+          <input aria-label="Company to add" placeholder="Add a company to follow" value={name} onChange={e => setName(e.target.value)} /><button className="btn">Add company</button>
         </form>}
       </details>}
     </section>

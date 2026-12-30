@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { isOwner } from "@/lib/auth";
-import { LISTED, OTHERS } from "@/lib/companies";
+import { LISTED, OTHERS, WATCHED, careersSearch } from "@/lib/companies";
 import { AGGREGATORS, loadAggregator, loadBoard } from "@/lib/feeds";
 import { Job, forOwner } from "@/lib/jobs";
 
@@ -24,14 +24,14 @@ export async function GET(req: Request) {
   const owner = await isOwner();
   if (mine && !owner) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
 
-  const extra = ((mine && params.get("add")) || "").split(",").filter(Boolean).slice(0, 15)
-    .map(n => [n.trim().slice(0, 40), n.toLowerCase().replace(/[^a-z0-9-]/g, "")] as [string, string]).filter(c => c[1]);
-  const listed = [...LISTED, ...extra];
+  const extra = ((mine && params.get("add")) || "").split(",").filter(Boolean).slice(0, 60)
+    .map(entry => { const [n, slug] = entry.split(":"); return [n.trim().slice(0, 40), slug ? slug.replace(/[^\w.-]/g, "") : n.toLowerCase().replace(/[^a-z0-9-]/g, "")] as [string, string]; }).filter(c => c[1]);
+  const listed = [...LISTED, ...WATCHED.map(([n, s]) => [n, s, careersSearch(n)] as [string, string, string]), ...extra];
   const boards = [...listed.map(c => ({ name: c[0], slug: c[1], careers: c[2] || "", listed: true })), ...OTHERS.map(c => ({ name: c[0], slug: c[1], careers: "", listed: false }))];
 
   const none = { source: "", jobs: [] as Job[] };
   const [companies, boardsElse] = await Promise.all([
-    pool(boards, 12, c => board(c.name, c.slug).catch(() => none).then(r => ({ ...c, ...r }))),
+    pool(boards, 30, c => board(c.name, c.slug).catch(() => none).then(r => ({ ...c, ...r }))),
     Promise.all(Object.keys(AGGREGATORS).map(s => aggregator(s).catch(() => ({ ...none, source: s })))),
   ]);
   const keep = (jobs: Job[], isListed: boolean) => (mine ? jobs.filter(j => forOwner(j, isListed)) : jobs);
